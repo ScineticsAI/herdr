@@ -1414,17 +1414,14 @@ fn pane_report_agent_session(args: &[String]) -> std::io::Result<i32> {
 }
 
 fn pane_release_agent(args: &[String]) -> std::io::Result<i32> {
-    let Some(raw_pane_id) = args.first() else {
-        eprintln!("usage: herdr pane release-agent <pane_id> --source ID --agent LABEL [--seq N]");
-        return Ok(2);
-    };
-
-    let pane_id = super::normalize_pane_id(raw_pane_id);
+    // The pane id is the one positional argument and may appear before or after
+    // the options (every other `pane report-*` command accepts either order).
+    let mut raw_pane_id: Option<&String> = None;
     let mut source = None;
     let mut agent = None;
     let mut seq = None;
 
-    let mut index = 1;
+    let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
             "--source" => {
@@ -1451,12 +1448,22 @@ fn pane_release_agent(args: &[String]) -> std::io::Result<i32> {
                 seq = Some(super::parse_u64_flag("--seq", value)?);
                 index += 2;
             }
+            other if !other.starts_with("--") && raw_pane_id.is_none() => {
+                raw_pane_id = Some(&args[index]);
+                index += 1;
+            }
             other => {
                 eprintln!("unknown option: {other}");
                 return Ok(2);
             }
         }
     }
+
+    let Some(raw_pane_id) = raw_pane_id else {
+        eprintln!("usage: herdr pane release-agent <pane_id> --source ID --agent LABEL [--seq N]");
+        return Ok(2);
+    };
+    let pane_id = super::normalize_pane_id(raw_pane_id);
 
     let Some(source) = source.and_then(|source| {
         let source = source.trim().to_string();

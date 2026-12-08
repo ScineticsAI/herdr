@@ -7896,6 +7896,37 @@ fn api_report_agent_stores_valid_resume_argv_and_rejects_invalid() {
 }
 
 #[test]
+fn api_session_report_from_unofficial_source_is_an_error() {
+    let (writer, _control_rx, _render_rx) = test_client_writer();
+    let (mut server, pane_id) = completion_guard_server(writer);
+    let public_pane_id = server.app.public_pane_id(0, pane_id).unwrap();
+    let (respond_to, response_rx) = std::sync::mpsc::channel();
+    server.handle_api_request_with_shutdown_check(api::ApiRequestMessage {
+        request: api::schema::Request {
+            id: "unofficial".into(),
+            method: api::schema::Method::PaneReportAgentSession(
+                api::schema::PaneReportAgentSessionParams {
+                    pane_id: public_pane_id,
+                    source: "my-tool".into(),
+                    agent: "claude".into(),
+                    seq: None,
+                    agent_session_id: Some("session-a".into()),
+                    agent_session_path: None,
+                    session_start_source: None,
+                    resume_argv: None,
+                },
+            ),
+        },
+        respond_to,
+        response_write_complete: None,
+    });
+    let response = response_rx
+        .recv_timeout(Duration::from_millis(100))
+        .unwrap();
+    assert!(response.contains("session_not_accepted"), "{response}");
+}
+
+#[test]
 fn api_resume_argv_is_ignored_when_its_session_report_is_refused() {
     let (writer, _control_rx, _render_rx) = test_client_writer();
     let (mut server, pane_id) = completion_guard_server(writer);

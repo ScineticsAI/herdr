@@ -1613,6 +1613,8 @@ impl App {
         let report_is_newer = self
             .pane_terminal(ws_idx, pane_id)
             .is_some_and(|terminal| terminal.hook_report_is_newer(&params.source, params.seq));
+        let session_was_reported =
+            params.agent_session_id.is_some() || params.agent_session_path.is_some();
         let session_ref = crate::agent_resume::session_ref_from_report(
             &params.source,
             &agent_label,
@@ -1629,6 +1631,21 @@ impl App {
                 params.session_start_source,
             ),
         });
+        // A report that names a session under a source Herdr never records used
+        // to be acknowledged with `ok` and silently dropped. That is a caller
+        // error, so say so. Reports for an official source stay acknowledged even
+        // when the session is not replaced: stale and repeated reports are normal.
+        if session_was_reported && session_ref.is_none() {
+            return encode_error(
+                id,
+                "session_not_accepted",
+                format!(
+                    "source `{}` is not an official session source for agent `{}`; \
+                     use the `herdr:<agent>` source Herdr's own integration uses",
+                    params.source, agent_label
+                ),
+            );
+        }
         let applied =
             report_is_newer && self.session_report_applied(ws_idx, pane_id, session_ref.as_ref());
         self.report_agent_resume(
