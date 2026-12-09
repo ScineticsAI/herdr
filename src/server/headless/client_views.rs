@@ -271,6 +271,7 @@ impl HeadlessServer {
                 | Method::TabFocus(_)
                 | Method::TabMove(_)
                 | Method::TabRename(_)
+                | Method::TabSetColor(_)
                 | Method::WorkspaceClose(_)
                 | Method::WorkspaceCreate(_)
                 | Method::WorkspaceFocus(_)

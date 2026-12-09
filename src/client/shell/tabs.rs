@@ -123,6 +123,19 @@ pub(crate) fn render_tab_bar(
             right_padding = padding.saturating_sub(left) as usize,
         );
         put_text(buffer, rect.x, rect.y, rect.width, &text, style);
+        if let Some(color) = tab.color.as_deref().and_then(parse_tab_color) {
+            // Level marker in the first cell, on the bar background so it stays readable on the
+            // focused tab's accent fill. Status colors live in the sidebar, not here.
+            let marker = Style::default().fg(color).bg(palette.panel_bg);
+            put_text(
+                buffer,
+                rect.x,
+                rect.y,
+                1.min(rect.width),
+                "\u{258c}",
+                marker,
+            );
+        }
         hits.tabs.push((rect, tab.tab_id.clone()));
         first_visible.get_or_insert(index);
         last_visible = Some(index);
@@ -371,6 +384,19 @@ fn max_tab_scroll(widths: &[u16], available: u16) -> usize {
     start
 }
 
+fn parse_tab_color(value: &str) -> Option<ratatui::style::Color> {
+    let hex = value.strip_prefix('#')?;
+    if hex.len() != 6 {
+        return None;
+    }
+    let channel = |range: std::ops::Range<usize>| u8::from_str_radix(hex.get(range)?, 16).ok();
+    Some(ratatui::style::Color::Rgb(
+        channel(0..2)?,
+        channel(2..4)?,
+        channel(4..6)?,
+    ))
+}
+
 fn tab_label(tab: &ClientShellTab) -> String {
     if tab.zoomed {
         format!("{} Z", tab.label)
@@ -381,7 +407,19 @@ fn tab_label(tab: &ClientShellTab) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::max_tab_scroll;
+    use super::{max_tab_scroll, parse_tab_color};
+    use ratatui::style::Color;
+
+    #[test]
+    fn tab_color_parses_rrggbb_only() {
+        assert_eq!(
+            parse_tab_color("#cc79a7"),
+            Some(Color::Rgb(0xcc, 0x79, 0xa7))
+        );
+        for bad in ["", "#", "#fff", "cc79a7", "#cc79a7ff", "#gg0000"] {
+            assert_eq!(parse_tab_color(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn trailing_scroll_limit_accounts_for_full_widths_and_separators() {

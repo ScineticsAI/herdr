@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::api::schema::{
     EventData, EventEnvelope, EventKind, ResponseResult, TabCreateParams, TabListParams,
-    TabMoveParams, TabRenameParams, TabTarget,
+    TabMoveParams, TabRenameParams, TabSetColorParams, TabTarget,
 };
 use crate::app::{App, Mode};
 
@@ -171,6 +171,34 @@ impl App {
         encode_success(id, ResponseResult::TabInfo { tab })
     }
 
+    pub(super) fn handle_tab_set_color(&mut self, id: String, params: TabSetColorParams) -> String {
+        if let Some(color) = &params.color {
+            if !is_hex_color(color) {
+                return encode_error(
+                    id,
+                    "invalid_color",
+                    format!("color `{color}` is not `#rrggbb`"),
+                );
+            }
+        }
+        let Some((ws_idx, tab_idx)) = self.parse_tab_id(&params.tab_id) else {
+            return tab_not_found(id, &params.tab_id);
+        };
+        let Some(tab) = self
+            .state
+            .workspaces
+            .get_mut(ws_idx)
+            .and_then(|ws| ws.tabs.get_mut(tab_idx))
+        else {
+            return tab_not_found(id, &params.tab_id);
+        };
+        tab.set_color(params.color.map(|color| color.to_ascii_lowercase()));
+        self.schedule_session_save();
+        let tab = self.tab_info(ws_idx, tab_idx).unwrap();
+
+        encode_success(id, ResponseResult::TabInfo { tab })
+    }
+
     pub(super) fn handle_tab_move(&mut self, id: String, params: TabMoveParams) -> String {
         let Some((ws_idx, tab_idx)) = self.parse_tab_id(&params.tab_id) else {
             return tab_not_found(id, &params.tab_id);
@@ -314,6 +342,12 @@ fn workspace_not_found(id: String, workspace_id: &str) -> String {
     )
 }
 
+fn is_hex_color(value: &str) -> bool {
+    value.len() == 7
+        && value.starts_with('#')
+        && value[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 fn tab_not_found(id: String, tab_id: &str) -> String {
     encode_error(id, "tab_not_found", format!("tab {tab_id} not found"))
 }
@@ -379,6 +413,59 @@ mod tests {
             } if closed_workspace_id == &workspace_id
                 && workspace.workspace_id == workspace_id
         ));
+    }
+
+    #[test]
+    fn api_tab_set_color_sets_clears_and_rejects_bad_values() {
+        let event_hub = crate::api::EventHub::default();
+        let (_api_tx, api_rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut app = App::new(
+            &Config::default(),
+            crate::app::AppPolicy::TEST,
+            None,
+            api_rx,
+            event_hub,
+        );
+        app.state.workspaces = vec![Workspace::test_new("tabs")];
+        app.state.active = Some(0);
+        app.state.selected = 0;
+        let tab_id = app.public_tab_id(0, 0).unwrap();
+        let set = |app: &mut App, color: Option<&str>| {
+            app.handle_tab_set_color(
+                "req".into(),
+                TabSetColorParams {
+                    tab_id: tab_id.clone(),
+                    color: color.map(str::to_string),
+                },
+            )
+        };
+
+        let success: SuccessResponse =
+            serde_json::from_str(&set(&mut app, Some("#CC79A7"))).unwrap();
+        let ResponseResult::TabInfo { tab } = success.result else {
+            panic!("expected tab info");
+        };
+        assert_eq!(tab.color.as_deref(), Some("#cc79a7"));
+        assert_eq!(
+            app.state.workspaces[0].tabs[0].color.as_deref(),
+            Some("#cc79a7")
+        );
+
+        for bad in ["red", "#12345", "#12345g", "cc79a7"] {
+            let error: crate::api::schema::ErrorResponse =
+                serde_json::from_str(&set(&mut app, Some(bad))).unwrap();
+            assert_eq!(error.error.code, "invalid_color", "{bad}");
+        }
+        assert_eq!(
+            app.state.workspaces[0].tabs[0].color.as_deref(),
+            Some("#cc79a7")
+        );
+
+        let success: SuccessResponse = serde_json::from_str(&set(&mut app, None)).unwrap();
+        let ResponseResult::TabInfo { tab } = success.result else {
+            panic!("expected tab info");
+        };
+        assert_eq!(tab.color, None);
     }
 
     #[test]

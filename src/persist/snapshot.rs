@@ -87,6 +87,8 @@ struct LegacyWorkspaceSnapshot {
 pub struct TabSnapshot {
     #[serde(default)]
     pub custom_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     pub layout: LayoutSnapshot,
     pub panes: HashMap<u32, PaneSnapshot>,
     pub zoomed: bool,
@@ -156,6 +158,7 @@ impl From<LegacyWorkspaceSnapshot> for WorkspaceSnapshot {
     fn from(snap: LegacyWorkspaceSnapshot) -> Self {
         let identity_cwd = legacy_identity_cwd(&snap);
         let tab = TabSnapshot {
+            color: None,
             custom_name: None,
             layout: snap.layout,
             panes: snap.panes,
@@ -393,6 +396,7 @@ fn capture_tab(
     }
     TabSnapshot {
         custom_name: tab.custom_name.clone(),
+        color: tab.color.clone(),
         layout: capture_node(tab.layout.root()),
         panes,
         zoomed: tab.zoomed,
@@ -733,6 +737,7 @@ mod tests {
                 public_tab_numbers: vec![1],
                 next_public_tab_number: 2,
                 tabs: vec![TabSnapshot {
+                    color: None,
                     custom_name: Some("api".to_string()),
                     layout: LayoutSnapshot::Split {
                         direction: DirectionSnapshot::Horizontal,
@@ -893,6 +898,31 @@ mod tests {
         assert_eq!(captured_ids, ids);
         assert_eq!(snapshot.active, state.active);
         assert_eq!(snapshot.selected, state.selected);
+    }
+
+    #[test]
+    fn tab_color_is_captured_and_old_snapshots_without_it_still_load() {
+        let mut state = state_with_workspaces(&["one"]);
+        state.workspaces[0].tabs[0].set_color(Some("#0072b2".into()));
+        let snapshot = capture_from_state(&state);
+        assert_eq!(
+            snapshot.workspaces[0].tabs[0].color.as_deref(),
+            Some("#0072b2")
+        );
+        let json = serde_json::to_string(&snapshot.workspaces[0].tabs[0]).unwrap();
+        let back: TabSnapshot = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.color.as_deref(), Some("#0072b2"));
+
+        let mut plain = state_with_workspaces(&["one"]);
+        plain.workspaces[0].tabs[0].set_color(None);
+        let json =
+            serde_json::to_string(&capture_from_state(&plain).workspaces[0].tabs[0]).unwrap();
+        assert!(
+            !json.contains("color"),
+            "unset color is not written: {json}"
+        );
+        let old: TabSnapshot = serde_json::from_str(&json).unwrap();
+        assert_eq!(old.color, None);
     }
 
     #[test]
@@ -1434,6 +1464,7 @@ mod tests {
                 public_tab_numbers: Vec::new(),
                 next_public_tab_number: 0,
                 tabs: vec![TabSnapshot {
+                    color: None,
                     custom_name: None,
                     layout: LayoutSnapshot::Split {
                         direction: DirectionSnapshot::Horizontal,
