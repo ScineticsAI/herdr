@@ -412,6 +412,12 @@ const DEFAULT_CONFIG: &str = r##"# herdr configuration
 # force keepalive or multiplexing off, it only stops herdr from adding its own.
 # manage_ssh_config = true
 
+[machine]
+# Name this client shows for its own machine in the sidebar and the `machine` token,
+# the way remote machines show their saved label. Sidebar rules such as
+# `equals = "Local"` match this value.
+# local_label = "Local"
+
 [experimental]
 # Allow launching herdr from inside a herdr-managed pane.
 # allow_nested = false

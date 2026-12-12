@@ -433,6 +433,16 @@ command = "echo one"
     }
 
     #[test]
+    fn machine_local_label_defaults_to_local_and_reads_the_machine_section() {
+        let config: Config = toml::from_str("").unwrap();
+        assert_eq!(config.machine.effective_local_label(), "Local");
+        let config: Config = toml::from_str("[machine]\nlocal_label = 'N池'\n").unwrap();
+        assert_eq!(config.machine.effective_local_label(), "N池");
+        let config: Config = toml::from_str("[machine]\nlocal_label = ' '\n").unwrap();
+        assert_eq!(config.machine.effective_local_label(), "Local");
+    }
+
+    #[test]
     fn remote_image_paste_key_defaults_to_ctrl_v() {
         let config = Config::default();
         assert_eq!(

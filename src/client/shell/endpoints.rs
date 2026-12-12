@@ -44,6 +44,19 @@ pub(crate) enum ClientEndpointFocusTarget {
 }
 
 impl ClientShellState {
+    /// Keep the local endpoint's label in step with `[machine] local_label` after a config reload.
+    pub(super) fn sync_local_endpoint_label(&mut self) {
+        if let Some(endpoint) = self
+            .endpoints
+            .iter_mut()
+            .find(|endpoint| endpoint.endpoint_id == ClientEndpointId::Local)
+        {
+            if endpoint.label != self.config.local_label {
+                endpoint.label = self.config.local_label.clone();
+            }
+        }
+    }
+
     pub(crate) fn set_endpoint_catalog(&mut self, profiles: &[SavedSshEndpoint]) {
         let mut next = Vec::with_capacity(profiles.len().saturating_add(1));
         let local = self
@@ -51,7 +64,7 @@ impl ClientShellState {
             .iter()
             .find(|endpoint| endpoint.endpoint_id.is_local())
             .cloned()
-            .unwrap_or_else(local_endpoint);
+            .unwrap_or_else(|| local_endpoint(&self.config.local_label));
         next.push(local);
         for profile in profiles {
             let endpoint_id = ClientEndpointId::Ssh(profile.id.clone());
@@ -729,10 +742,10 @@ pub(super) fn endpoint_status_presentation(
     }
 }
 
-pub(super) fn local_endpoint() -> ClientShellEndpoint {
+pub(super) fn local_endpoint(label: &str) -> ClientShellEndpoint {
     ClientShellEndpoint {
         endpoint_id: ClientEndpointId::Local,
-        label: "Local".into(),
+        label: label.into(),
         status: ClientEndpointStatus::Online,
         snapshot: None,
         snapshot_generation: None,

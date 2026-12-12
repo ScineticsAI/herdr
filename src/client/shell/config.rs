@@ -90,6 +90,7 @@ impl ClientShellState {
                     self.config.agent_panel_sort = agent_panel_sort;
                 }
                 self.set_local_config_diagnostic(self.config.local_config_diagnostic(&diagnostics));
+                self.sync_local_endpoint_label();
                 if let Some(snapshot) = self.snapshot.as_deref() {
                     let profile = snapshot.server_keybindings_toml.clone();
                     let commands = snapshot.commands.clone();
@@ -113,6 +114,7 @@ impl ClientShellConfig {
     pub(crate) fn from_config(config: &Config) -> Self {
         let theme_runtime = crate::app::client_theme_runtime_from_config(config);
         Self {
+            local_label: config.machine.effective_local_label().to_string(),
             sidebar_width: config.ui.sidebar_width,
             sidebar_min_width: config.ui.sidebar_min_width,
             sidebar_max_width: config.ui.sidebar_max_width,
@@ -335,6 +337,10 @@ impl ClientShellConfig {
             }
         }
 
+        if !invalid_section("machine") {
+            self.local_label = config.machine.effective_local_label().to_string();
+        }
+
         if !invalid_section("ui") {
             if let Some(diagnostic) = config.invalid_sidebar_bounds_diagnostic() {
                 diagnostics.push(format!("{diagnostic}; keeping previous [ui] settings"));
@@ -474,6 +480,29 @@ mod tests {
     use crossterm::event::{KeyCode, KeyModifiers};
 
     use super::*;
+
+    #[test]
+    fn live_reload_applies_local_machine_label_unless_its_section_is_invalid() {
+        let mut shell = ClientShellConfig::from_config(&Config::default());
+        assert_eq!(shell.local_label, "Local");
+        let mut next = Config::default();
+        next.machine.local_label = "N池".into();
+        shell.apply_live_config(&next, &[], &[]);
+        assert_eq!(shell.local_label, "N池");
+
+        shell.apply_live_config(&Config::default(), &[], &["machine".to_owned()]);
+        assert_eq!(
+            shell.local_label, "N池",
+            "invalid section keeps the previous label"
+        );
+
+        next.machine.local_label = "  ".into();
+        shell.apply_live_config(&next, &[], &[]);
+        assert_eq!(
+            shell.local_label, "Local",
+            "blank falls back to the default"
+        );
+    }
 
     #[test]
     fn live_reload_applies_client_owned_sections() {

@@ -323,6 +323,7 @@ pub struct Config {
     pub advanced: AdvancedConfig,
     pub experimental: ExperimentalConfig,
     pub remote: RemoteConfig,
+    pub machine: MachineConfig,
 }
 
 #[derive(Debug)]
@@ -1055,6 +1056,36 @@ pub struct AdvancedConfig {
     #[serde(alias = "scrollback_lines")]
     pub scrollback_limit_bytes: usize,
 }
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct MachineConfig {
+    /// Name this client shows for its own machine in the sidebar and the `machine`
+    /// token (what remote machines show as their saved label). Default: "Local".
+    pub local_label: String,
+}
+
+impl Default for MachineConfig {
+    fn default() -> Self {
+        Self {
+            local_label: DEFAULT_LOCAL_MACHINE_LABEL.to_string(),
+        }
+    }
+}
+
+impl MachineConfig {
+    /// The label to show: a blank value falls back to the default.
+    pub fn effective_local_label(&self) -> &str {
+        let label = self.local_label.trim();
+        if label.is_empty() {
+            DEFAULT_LOCAL_MACHINE_LABEL
+        } else {
+            label
+        }
+    }
+}
+
+pub const DEFAULT_LOCAL_MACHINE_LABEL: &str = "Local";
 
 #[derive(Debug, Deserialize)]
 #[serde(default)]

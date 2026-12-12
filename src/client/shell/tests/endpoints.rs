@@ -792,6 +792,39 @@ fn machine_navigation_does_not_require_a_local_snapshot_or_surface() {
 }
 
 #[test]
+fn sidebar_shows_the_configured_local_machine_label_and_follows_reloads() {
+    let mut config = Config::default();
+    config.machine.local_label = "N池".into();
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&config));
+    let profile = remote_profile();
+    state.set_endpoint_catalog(&[profile]);
+    state.set_snapshot(Box::new(snapshot()));
+    state.set_pane_surface(surface());
+    let text = |state: &mut ClientShellState| {
+        let frame = state.compose(100, 28).expect("frame");
+        frame
+            .cells
+            .chunks(frame.width as usize)
+            .map(|row| {
+                row.iter()
+                    .map(|cell| cell.symbol.as_str())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let first = text(&mut state);
+    assert!(first.contains("N池"), "{first}");
+    assert!(!first.contains("Local"), "{first}");
+
+    state.config.local_label = "Local".into();
+    state.sync_local_endpoint_label();
+    let second = text(&mut state);
+    assert!(second.contains("Local"), "{second}");
+    assert!(!second.contains("N池"), "{second}");
+}
+
+#[test]
 fn sidebar_renders_local_and_saved_ssh_endpoints_with_status() {
     let (mut state, _) = state_with_remote();
     let frame = state.compose(100, 28).expect("combined endpoint frame");
